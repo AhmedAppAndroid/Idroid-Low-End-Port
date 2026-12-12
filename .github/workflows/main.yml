@@ -1,7 +1,7 @@
 name: Build iDroid APK
 
-# resources.arsc was not found next to AndroidManifest.xml in your repo.
-# This version prints every file in the repo, and says exactly what is missing.
+# السبب: الملف iDroid-v0.3.zip موجود بالريبو بس GitHub ما يفك الزب.
+# هذا الـ workflow يفك الـ zip بنفسه ويبني الـ APK منه.
 
 on:
   workflow_dispatch:
@@ -39,14 +39,22 @@ jobs:
           "$SDKM" "add-ons;addon-google_tv_addon-google-12" \
             || echo "Google TV add-on not available, continuing"
 
-      - name: Repack folder into an unsigned APK
+      - name: Unzip and repack into an unsigned APK
         run: |
           echo "=== Files in repo ==="
-          find . -path ./.git -prune -o -type f -print | sort | head -150
+          find . -path ./.git -prune -o -type f -print | sort | head -50
           echo "======================"
-          ARSC=$(find . -name resources.arsc -not -path './.git/*' | head -n 1)
+          SRC=.
+          ZIP=$(find . -maxdepth 1 -name '*.zip' | head -n 1)
+          if [ -n "$ZIP" ]; then
+            echo "Unzipping $ZIP"
+            mkdir -p _src
+            unzip -q -o "$ZIP" -d _src
+            SRC=_src
+          fi
+          ARSC=$(find "$SRC" -name resources.arsc -not -path '*/.git/*' | head -n 1)
           if [ -z "$ARSC" ]; then
-            echo "ERROR: resources.arsc is missing from the repo. Upload it (it is in the iDroid-v0.3 folder), then re-run."
+            echo "ERROR: resources.arsc not found. Upload iDroid-v0.3.zip to the repo root, then re-run."
             exit 1
           fi
           APP_DIR=$(dirname "$ARSC")
@@ -80,10 +88,10 @@ jobs:
           apksigner sign \
             --ks debug.keystore --ks-key-alias idroid \
             --ks-pass pass:android --key-pass pass:android \
-            --out iDroid-v0.3.apk aligned.apk
-          apksigner verify --verbose iDroid-v0.3.apk
+            --out iDroid-built.apk aligned.apk
+          apksigner verify --verbose iDroid-built.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: iDroid-v0.3-apk
-          path: iDroid-v0.3.apk
+          name: iDroid-built-apk
+          path: iDroid-built.apk
