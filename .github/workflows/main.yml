@@ -1,5 +1,8 @@
 name: Build iDroid APK
 
+# resources.arsc was not found next to AndroidManifest.xml in your repo.
+# This version prints every file in the repo, and says exactly what is missing.
+
 on:
   workflow_dispatch:
   push:
@@ -38,8 +41,18 @@ jobs:
 
       - name: Repack folder into an unsigned APK
         run: |
-          MANIFEST=$(find . -name AndroidManifest.xml -not -path './.git/*' | head -n 1)
-          APP_DIR=$(dirname "$MANIFEST")
+          echo "=== Files in repo ==="
+          find . -path ./.git -prune -o -type f -print | sort | head -150
+          echo "======================"
+          ARSC=$(find . -name resources.arsc -not -path './.git/*' | head -n 1)
+          if [ -z "$ARSC" ]; then
+            echo "ERROR: resources.arsc is missing from the repo. Upload it (it is in the iDroid-v0.3 folder), then re-run."
+            exit 1
+          fi
+          APP_DIR=$(dirname "$ARSC")
+          for f in AndroidManifest.xml classes.dex; do
+            [ -f "$APP_DIR/$f" ] || { echo "ERROR: $f is missing next to resources.arsc ($APP_DIR)."; exit 1; }
+          done
           echo "Using folder: $APP_DIR"
           ROOT=$PWD
           rm -f "$ROOT/unsigned.apk"
@@ -47,8 +60,10 @@ jobs:
           rm -f META-INF/DEBUG.RSA META-INF/DEBUG.SF META-INF/MANIFEST.MF
           rmdir META-INF 2>/dev/null || true
           zip -X -0 "$ROOT/unsigned.apk" resources.arsc
-          zip -X -0 -r "$ROOT/unsigned.apk" lib
-          zip -X -r "$ROOT/unsigned.apk" AndroidManifest.xml classes.dex res assets
+          [ -d lib ] && zip -X -0 -r "$ROOT/unsigned.apk" lib
+          zip -X -r "$ROOT/unsigned.apk" AndroidManifest.xml classes.dex
+          [ -d res ] && zip -X -r "$ROOT/unsigned.apk" res
+          [ -d assets ] && zip -X -r "$ROOT/unsigned.apk" assets
           cd "$ROOT"
           unzip -l unsigned.apk | tail -n 3
 
