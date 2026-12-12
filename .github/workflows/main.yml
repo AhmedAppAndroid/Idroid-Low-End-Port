@@ -1,7 +1,6 @@
 name: Build iDroid APK
 
-# السبب: الملف iDroid-v0.3.zip موجود بالريبو بس GitHub ما يفك الزب.
-# هذا الـ workflow يفك الـ zip بنفسه ويبني الـ APK منه.
+# يبني الـ APK من الملف: Idroid Port Itel A70.zip (لازم يكون بجذر الريبو بنفس الاسم)
 
 on:
   workflow_dispatch:
@@ -44,17 +43,18 @@ jobs:
           echo "=== Files in repo ==="
           find . -path ./.git -prune -o -type f -print | sort | head -50
           echo "======================"
-          SRC=.
-          ZIP=$(find . -maxdepth 1 -name '*.zip' | head -n 1)
-          if [ -n "$ZIP" ]; then
-            echo "Unzipping $ZIP"
-            mkdir -p _src
-            unzip -q -o "$ZIP" -d _src
-            SRC=_src
+          ZIP="Idroid Port Itel A70.zip"
+          if [ ! -f "$ZIP" ]; then
+            echo "ERROR: '$ZIP' not found in the repo root. Upload it there (exact name), then re-run."
+            exit 1
           fi
-          ARSC=$(find "$SRC" -name resources.arsc -not -path '*/.git/*' | head -n 1)
+          echo "Unzipping $ZIP"
+          rm -rf _src
+          mkdir -p _src
+          unzip -q -o "$ZIP" -d _src
+          ARSC=$(find _src -name resources.arsc | head -n 1)
           if [ -z "$ARSC" ]; then
-            echo "ERROR: resources.arsc not found. Upload iDroid-v0.3.zip to the repo root, then re-run."
+            echo "ERROR: resources.arsc not found inside '$ZIP'."
             exit 1
           fi
           APP_DIR=$(dirname "$ARSC")
