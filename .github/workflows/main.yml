@@ -1,18 +1,11 @@
 name: Build iDroid APK
 
-# Save as .github/workflows/build-idroid-apk.yml
-# Keep the unpacked folder iDroid-v0.3/ at the repo root.
-
 on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths:
-      - "iDroid-v0.3/**"
-      - ".github/workflows/build-idroid-apk.yml"
 
 env:
-  APP_DIR: iDroid-v0.3
   BUILD_TOOLS: "34.0.0"
 
 jobs:
@@ -45,14 +38,18 @@ jobs:
 
       - name: Repack folder into an unsigned APK
         run: |
-          rm -f unsigned.apk
+          MANIFEST=$(find . -name AndroidManifest.xml -not -path './.git/*' | head -n 1)
+          APP_DIR=$(dirname "$MANIFEST")
+          echo "Using folder: $APP_DIR"
+          ROOT=$PWD
+          rm -f "$ROOT/unsigned.apk"
           cd "$APP_DIR"
           rm -f META-INF/DEBUG.RSA META-INF/DEBUG.SF META-INF/MANIFEST.MF
           rmdir META-INF 2>/dev/null || true
-          zip -X -0 ../unsigned.apk resources.arsc
-          zip -X -0 -r ../unsigned.apk lib
-          zip -X -r ../unsigned.apk AndroidManifest.xml classes.dex res assets
-          cd ..
+          zip -X -0 "$ROOT/unsigned.apk" resources.arsc
+          zip -X -0 -r "$ROOT/unsigned.apk" lib
+          zip -X -r "$ROOT/unsigned.apk" AndroidManifest.xml classes.dex res assets
+          cd "$ROOT"
           unzip -l unsigned.apk | tail -n 3
 
       - name: Align
