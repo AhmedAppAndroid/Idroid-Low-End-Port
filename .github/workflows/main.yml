@@ -1,0 +1,77 @@
+name: Build iDroid APK
+
+# Save as .github/workflows/build-idroid-apk.yml
+# Keep the unpacked folder iDroid-v0.3/ at the repo root.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "iDroid-v0.3/**"
+      - ".github/workflows/build-idroid-apk.yml"
+
+env:
+  APP_DIR: iDroid-v0.3
+  BUILD_TOOLS: "34.0.0"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Accept SDK licenses
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+
+      - name: Install build-tools
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$SDKM" "build-tools;${BUILD_TOOLS}"
+          echo "$ANDROID_HOME/build-tools/${BUILD_TOOLS}" >> "$GITHUB_PATH"
+
+      - name: Install Google TV add-on
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$SDKM" "add-ons;addon-google_tv_addon-google-12" \
+            || echo "Google TV add-on not available, continuing"
+
+      - name: Repack folder into an unsigned APK
+        run: |
+          rm -f unsigned.apk
+          cd "$APP_DIR"
+          rm -f META-INF/DEBUG.RSA META-INF/DEBUG.SF META-INF/MANIFEST.MF
+          rmdir META-INF 2>/dev/null || true
+          zip -X -0 ../unsigned.apk resources.arsc
+          zip -X -0 -r ../unsigned.apk lib
+          zip -X -r ../unsigned.apk AndroidManifest.xml classes.dex res assets
+          cd ..
+          unzip -l unsigned.apk | tail -n 3
+
+      - name: Align
+        run: zipalign -p -f 4 unsigned.apk aligned.apk
+
+      - name: Create debug keystore and sign
+        run: |
+          keytool -genkeypair -v \
+            -keystore debug.keystore -storetype PKCS12 \
+            -alias idroid -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass android -keypass android \
+            -dname "CN=iDroid Debug,O=iDroid,C=US"
+          apksigner sign \
+            --ks debug.keystore --ks-key-alias idroid \
+            --ks-pass pass:android --key-pass pass:android \
+            --out iDroid-v0.3.apk aligned.apk
+          apksigner verify --verbose iDroid-v0.3.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iDroid-v0.3-apk
+          path: iDroid-v0.3.apk
